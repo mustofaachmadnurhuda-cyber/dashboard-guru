@@ -18,6 +18,13 @@ main{background:#fff;margin:0 24px 24px;padding:20px;border-radius:0 8px 8px 8px
 select,input,button.b{padding:8px 12px;border:1px solid #b9c7bf;border-radius:6px;font-size:14px}
 button.b{background:#14683f;color:#fff;border:0;cursor:pointer}
 button.s{background:#fff;color:#14683f;border:1px solid #14683f}
+button.b.red{background:#A3362D;color:#fff}
+button.red{background:#A3362D;color:#fff;border:0;cursor:pointer}
+#dlgKeluar{position:fixed;inset:0;background:rgba(8,30,22,.55);display:none;align-items:center;justify-content:center;padding:24px;z-index:9}
+#dlgKeluar .box{background:#fff;border-radius:14px;padding:24px;width:100%;max-width:340px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+#dlgKeluar h2{margin:0 0 6px;color:#14683f}
+#dlgKeluar .row{display:flex;gap:10px;margin-top:16px}
+#dlgKeluar .row button{flex:1;padding:11px;font-size:15px}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border:1px solid #dbe4de;padding:6px 8px;text-align:left}
 th{background:#eef4f0;position:sticky;top:0}
@@ -40,14 +47,19 @@ th{background:#eef4f0;position:sticky;top:0}
   <h2 style="margin-top:0">Login Guru</h2>
   <form id="fl" onsubmit="event.preventDefault();masuk();">
   <label>Email</label><input id="em" name="username" type="email" autocomplete="username">
-  <label>Password</label><div style="position:relative"><input id="pw" name="password" type="password" autocomplete="current-password" style="padding-right:52px"><button type="button" id="mataGuru" onclick="lihatPw()" aria-label="Lihat password" style="position:absolute;right:4px;top:6px;height:36px;width:42px;border:0;background:none;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></div>
+  <label>Password</label><div style="position:relative"><input id="pw" name="password" type="password" autocomplete="current-password" style="padding-right:52px"><button type="button" id="mataGuru" onclick="lihatPw()" aria-label="Lihat password" style="position:absolute;right:4px;top:6px;height:36px;width:42px;border:0;background:none;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 9c1.5 4.5 4.5 6.5 7.8 6.5s6.3-2 7.8-6.5"/><path d="M6.3 13.6 4.7 15.4M17.7 13.6l1.6 1.8M9.4 15.4 9 18M14.6 15.4 15 18"/></svg></button></div>
   <button class="b" type="submit" style="width:100%">Masuk</button>
   </form>
   <p id="err"></p>
 </div>
 
+<div id="dlgKeluar"><div class="box">
+  <h2>Keluar</h2><p style="margin:0;color:#51655b">Yakin mau keluar?</p>
+  <div class="row"><button class="b red" onclick="location.reload()">Ya</button><button class="b" onclick="$('dlgKeluar').style.display='none'">Tidak</button></div>
+</div></div>
+
 <div id="app" class="hide">
-  <header><h1 id="judul">Presensi Sholat Dzuhur</h1><button class="b s" onclick="location.reload()">Keluar</button></header>
+  <header><h1 id="judul">Presensi Sholat Dzuhur</h1><button class="b red" onclick="$('dlgKeluar').style.display='flex'">Keluar</button></header>
   <nav>
     <button id="t1" class="on" onclick="tab(1)">Hari Ini</button>
     <button id="t2" onclick="tab(2)">Rekap Bulanan</button>
@@ -97,7 +109,7 @@ const SUPA_KEY = 'sb_publishable_ai5vZr4K2Deg9bKmNjKeqQ_9sk5Mzd7';
 
 let jwt = '', rt = '', siswa = [], cfg = null;
 const $ = id => document.getElementById(id);
-const IKON_BUKA = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>', IKON_TUTUP = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+const IKON_BUKA = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 12C5 7.9 8.2 5.8 12 5.8s7 2.1 9.4 6.2c-2.4 4.1-5.6 6.2-9.4 6.2S5 16.1 2.6 12z"/><circle cx="12" cy="12" r="2.5"/></svg>', IKON_TUTUP = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 9c1.5 4.5 4.5 6.5 7.8 6.5s6.3-2 7.8-6.5"/><path d="M6.3 13.6 4.7 15.4M17.7 13.6l1.6 1.8M9.4 15.4 9 18M14.6 15.4 15 18"/></svg>';
 const wibHariIni = () => new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Jakarta'});
 
 async function segarkan() {
