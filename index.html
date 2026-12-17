@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard Guru - Presensi Sholat Dzuhur</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
 *{box-sizing:border-box}
@@ -41,7 +40,7 @@ th{background:#eef4f0;position:sticky;top:0}
   <h2 style="margin-top:0">Login Guru</h2>
   <form id="fl" onsubmit="event.preventDefault();masuk();">
   <label>Email</label><input id="em" name="username" type="email" autocomplete="username">
-  <label>Password</label><div style="position:relative"><input id="pw" name="password" type="password" autocomplete="current-password" style="padding-right:52px"><button type="button" id="mataGuru" onclick="lihatPw()" aria-label="Lihat password" style="position:absolute;right:4px;top:6px;height:36px;width:42px;border:0;background:none;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+  <label>Password</label><div style="position:relative"><input id="pw" name="password" type="password" autocomplete="current-password" style="padding-right:52px"><button type="button" id="mataGuru" onclick="lihatPw()" aria-label="Lihat password" style="position:absolute;right:4px;top:6px;height:36px;width:42px;border:0;background:none;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></div>
   <button class="b" type="submit" style="width:100%">Masuk</button>
   </form>
   <p id="err"></p>
@@ -59,8 +58,9 @@ th{background:#eef4f0;position:sticky;top:0}
     <section id="p1">
       <div class="bar">
         <input type="date" id="tgl" onchange="muatHari()">
-        <select id="kls1" onchange="muatHari()"></select>
+        <select id="kls1" onchange="renderHari()"></select>
         <button class="b" onclick="muatHari()">Muat ulang</button>
+        <span id="upd" style="font-size:12px;color:#555"></span>
         <button class="b s" onclick="unduhHari()">Download Excel</button>
       </div>
       <div class="cards"><div class="card"><b id="nH">0</b>Hadir</div><div class="card"><b id="nB">0</b>Belum hadir</div></div>
@@ -69,7 +69,8 @@ th{background:#eef4f0;position:sticky;top:0}
     <section id="p2" class="hide">
       <div class="bar">
         <input type="month" id="bln" onchange="muatBulan()">
-        <select id="kls2" onchange="muatBulan()"></select>
+        <select id="kls2" onchange="renderBulan()"></select>
+        <button class="b" onclick="muatBulan()">Muat ulang</button>
         <button class="b s" onclick="unduhBulan()">Download Excel</button>
       </div>
       <div class="wrap"><table id="tb2"></table></div>
@@ -94,22 +95,31 @@ const SUPA_URL = 'https://zvbooqnjktwmqymmiqgp.supabase.co';
 const SUPA_KEY = 'sb_publishable_ai5vZr4K2Deg9bKmNjKeqQ_9sk5Mzd7';
 // ====================================
 
-let jwt = '', siswa = [], cfg = null;
+let jwt = '', rt = '', siswa = [], cfg = null;
 const $ = id => document.getElementById(id);
 const IKON_BUKA = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>', IKON_TUTUP = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 const wibHariIni = () => new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Jakarta'});
 
-async function rpc(nama, body) {
+async function segarkan() {
+  try {
+    const r = await fetch(SUPA_URL + '/auth/v1/token?grant_type=refresh_token', {method: 'POST', headers: {'Content-Type': 'application/json', apikey: SUPA_KEY}, body: JSON.stringify({refresh_token: rt})});
+    const x = await r.json();
+    if (!x.access_token) return false;
+    jwt = x.access_token; rt = x.refresh_token || rt; return true;
+  } catch (e) { return false; }
+}
+async function rpc(nama, body, ulang) {
   const r = await fetch(SUPA_URL + '/rest/v1/rpc/' + nama, {
     method: 'POST',
     headers: {'Content-Type': 'application/json', apikey: SUPA_KEY, Authorization: 'Bearer ' + jwt},
     body: JSON.stringify(body || {})
   });
+  if (r.status === 401 && !ulang && rt && await segarkan()) return rpc(nama, body, true);
   if (!r.ok) { if (r.status === 401) { alert('Sesi habis, login ulang.'); location.reload(); } throw new Error(await r.text()); }
   return r.json();
 }
 
-function lihatPw() { const i = $('pw'), t = i.type === 'password'; i.type = t ? 'text' : 'password'; $('mataGuru').innerHTML = t ? IKON_TUTUP : IKON_BUKA; }
+function lihatPw() { const i = $('pw'), t = i.type === 'password'; i.type = t ? 'text' : 'password'; $('mataGuru').innerHTML = t ? IKON_BUKA : IKON_TUTUP; }
 
 async function masuk() {
   $('err').textContent = '';
@@ -120,7 +130,7 @@ async function masuk() {
     });
     const d = await r.json();
     if (!d.access_token) { $('err').textContent = 'Email atau password salah.'; return; }
-    jwt = d.access_token;
+    jwt = d.access_token; rt = d.refresh_token || '';
     $('login').classList.add('hide'); $('app').classList.remove('hide');
     await mulai();
   } catch (e) { $('err').textContent = 'Gagal terhubung. Cek internet dan kunci di file.'; }
@@ -143,17 +153,24 @@ async function mulai() {
 
 function tab(n) {
   for (let i = 1; i <= 4; i++) { $('p' + i).classList.toggle('hide', i !== n); $('t' + i).classList.toggle('on', i === n); }
-  if (n === 2) muatBulan();
+  if (n === 2) renderBulan();
 }
 
 const filter = id => siswa.filter(s => !$(id).value || s.kelas === $(id).value);
 
 // ---- Hari ini ----
 let dataHari = [];
+let cHari = null;
 async function muatHari() {
   const t = $('tgl').value; if (!t) return;
   const p = await rpc('guru_presensi', {p_dari: t, p_sampai: t});
-  const jam = Object.fromEntries(p.map(x => [x.nis, x.jam]));
+  cHari = {t, jam: Object.fromEntries(p.map(x => [x.nis, x.jam]))};
+  $('upd').textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID', {timeZone: 'Asia/Jakarta'}) + ' WIB';
+  renderHari();
+}
+function renderHari() {
+  if (!cHari || cHari.t !== $('tgl').value) return muatHari();
+  const jam = cHari.jam;
   dataHari = filter('kls1').map(s => ({Kelas: s.kelas, 'No Absen': s.no_absen, NIS: s.nis, Nama: s.nama, Status: jam[s.nis] ? 'Hadir' : 'Belum hadir', Jam: jam[s.nis] || ''}));
   const h = dataHari.filter(d => d.Status === 'Hadir').length;
   $('nH').textContent = h; $('nB').textContent = dataHari.length - h;
@@ -165,6 +182,7 @@ function unduhHari() { simpanXlsx(dataHari, 'Presensi ' + $('tgl').value); }
 
 // ---- Rekap bulanan ----
 let dataBulan = [];
+let cBulan = null;
 async function muatBulan() {
   const b = $('bln').value; if (!b) return;
   const [y, m] = b.split('-').map(Number);
@@ -172,6 +190,12 @@ async function muatBulan() {
   const p = await rpc('guru_presensi', {p_dari: b + '-01', p_sampai: b + '-' + String(hari).padStart(2, '0')});
   const map = {};
   p.forEach(x => { (map[x.nis] = map[x.nis] || new Set()).add(+x.tanggal.slice(8)); });
+  cBulan = {b, hari, map};
+  renderBulan();
+}
+function renderBulan() {
+  if (!cBulan || cBulan.b !== $('bln').value) return muatBulan();
+  const {hari, map} = cBulan;
   dataBulan = filter('kls2').map(s => {
     const r = {Kelas: s.kelas, 'No Absen': s.no_absen, NIS: s.nis, Nama: s.nama};
     for (let d = 1; d <= hari; d++) r[d] = map[s.nis]?.has(d) ? '✓' : '';
@@ -184,8 +208,16 @@ async function muatBulan() {
 }
 function unduhBulan() { simpanXlsx(dataBulan, 'Rekap ' + $('bln').value); }
 
-function simpanXlsx(rows, nama) {
+function muatXlsx() {
+  return window.XLSX ? Promise.resolve() : new Promise((ok, gagal) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    s.onload = ok; s.onerror = gagal; document.head.appendChild(s);
+  });
+}
+async function simpanXlsx(rows, nama) {
   if (!rows.length) return alert('Tidak ada data.');
+  try { await muatXlsx(); } catch (e) { return alert('Modul Excel gagal dimuat. Cek internet lalu coba lagi.'); }
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Rekap');
   XLSX.writeFile(wb, nama + '.xlsx');
