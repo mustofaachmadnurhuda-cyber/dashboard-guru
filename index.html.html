@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard Guru - Presensi Sholat Dzuhur</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:#f3f6f4;color:#1b2b24}
+header{background:#14683f;color:#fff;padding:14px 24px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:18px;margin:0}
+nav{display:flex;gap:6px;padding:12px 24px 0}
+nav button{border:0;background:#dfe9e3;padding:10px 18px;border-radius:8px 8px 0 0;cursor:pointer;font-size:14px}
+nav button.on{background:#fff;font-weight:600;color:#14683f}
+main{background:#fff;margin:0 24px 24px;padding:20px;border-radius:0 8px 8px 8px;min-height:400px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+select,input,button.b{padding:8px 12px;border:1px solid #b9c7bf;border-radius:6px;font-size:14px}
+button.b{background:#14683f;color:#fff;border:0;cursor:pointer}
+button.s{background:#fff;color:#14683f;border:1px solid #14683f}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border:1px solid #dbe4de;padding:6px 8px;text-align:left}
+th{background:#eef4f0;position:sticky;top:0}
+.ok{color:#14683f;font-weight:700;text-align:center}
+.no{color:#b3261e}
+.wrap{overflow:auto;max-height:65vh}
+.cards{display:flex;gap:12px;margin-bottom:14px}
+.card{background:#eef4f0;padding:12px 18px;border-radius:8px}
+.card b{font-size:22px;display:block}
+#login{max-width:340px;margin:90px auto;background:#fff;padding:28px;border-radius:10px;box-shadow:0 2px 12px #0002}
+#login input{width:100%;margin:6px 0 12px}
+#err{color:#b3261e;font-size:13px}
+.hide{display:none}
+@media print{header,nav,.bar{display:none}main{margin:0}}
+</style>
+</head>
+<body>
+
+<div id="login">
+  <h2 style="margin-top:0">Login Guru</h2>
+  <form id="fl" onsubmit="event.preventDefault();masuk();">
+  <label>Email</label><input id="em" name="username" type="email" autocomplete="username">
+  <label>Password</label><div style="position:relative"><input id="pw" name="password" type="password" autocomplete="current-password" style="padding-right:52px"><button type="button" id="mataGuru" onclick="lihatPw()" aria-label="Lihat password" style="position:absolute;right:4px;top:6px;height:36px;width:42px;border:0;background:none;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+  <button class="b" type="submit" style="width:100%">Masuk</button>
+  </form>
+  <p id="err"></p>
+</div>
+
+<div id="app" class="hide">
+  <header><h1 id="judul">Presensi Sholat Dzuhur</h1><button class="b s" onclick="location.reload()">Keluar</button></header>
+  <nav>
+    <button id="t1" class="on" onclick="tab(1)">Hari Ini</button>
+    <button id="t2" onclick="tab(2)">Rekap Bulanan</button>
+    <button id="t3" onclick="tab(3)">Data Siswa</button>
+    <button id="t4" onclick="tab(4)">QR Masjid</button>
+  </nav>
+  <main>
+    <section id="p1">
+      <div class="bar">
+        <input type="date" id="tgl" onchange="muatHari()">
+        <select id="kls1" onchange="muatHari()"></select>
+        <button class="b" onclick="muatHari()">Muat ulang</button>
+        <button class="b s" onclick="unduhHari()">Download Excel</button>
+      </div>
+      <div class="cards"><div class="card"><b id="nH">0</b>Hadir</div><div class="card"><b id="nB">0</b>Belum hadir</div></div>
+      <div class="wrap"><table id="tb1"></table></div>
+    </section>
+    <section id="p2" class="hide">
+      <div class="bar">
+        <input type="month" id="bln" onchange="muatBulan()">
+        <select id="kls2" onchange="muatBulan()"></select>
+        <button class="b s" onclick="unduhBulan()">Download Excel</button>
+      </div>
+      <div class="wrap"><table id="tb2"></table></div>
+    </section>
+    <section id="p3" class="hide">
+      <div class="bar"><select id="kls3" onchange="tampilSiswa()"></select></div>
+      <div class="wrap"><table id="tb3"></table></div>
+    </section>
+    <section id="p4" class="hide">
+      <p>Cetak QR ini lalu tempel di masjid (bisa diprint dari browser: Ctrl+P).</p>
+      <div id="qr"></div>
+      <p id="qrtgl" style="font-size:13px;color:#555"></p>
+      <button class="b" style="background:#b3261e" onclick="gantiQr()">Ganti QR (reset)</button>
+      <p id="info" style="font-size:13px;color:#555"></p>
+    </section>
+  </main>
+</div>
+
+<script>
+// ====== ISI KUNCI DI BAWAH INI ======
+const SUPA_URL = 'https://zvbooqnjktwmqymmiqgp.supabase.co';
+const SUPA_KEY = 'sb_publishable_ai5vZr4K2Deg9bKmNjKeqQ_9sk5Mzd7';
+// ====================================
+
+let jwt = '', siswa = [], cfg = null;
+const $ = id => document.getElementById(id);
+const IKON_BUKA = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>', IKON_TUTUP = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+const wibHariIni = () => new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Jakarta'});
+
+async function rpc(nama, body) {
+  const r = await fetch(SUPA_URL + '/rest/v1/rpc/' + nama, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', apikey: SUPA_KEY, Authorization: 'Bearer ' + jwt},
+    body: JSON.stringify(body || {})
+  });
+  if (!r.ok) { if (r.status === 401) { alert('Sesi habis, login ulang.'); location.reload(); } throw new Error(await r.text()); }
+  return r.json();
+}
+
+function lihatPw() { const i = $('pw'), t = i.type === 'password'; i.type = t ? 'text' : 'password'; $('mataGuru').innerHTML = t ? IKON_TUTUP : IKON_BUKA; }
+
+async function masuk() {
+  $('err').textContent = '';
+  try {
+    const r = await fetch(SUPA_URL + '/auth/v1/token?grant_type=password', {
+      method: 'POST', headers: {'Content-Type': 'application/json', apikey: SUPA_KEY},
+      body: JSON.stringify({email: $('em').value.trim(), password: $('pw').value})
+    });
+    const d = await r.json();
+    if (!d.access_token) { $('err').textContent = 'Email atau password salah.'; return; }
+    jwt = d.access_token;
+    $('login').classList.add('hide'); $('app').classList.remove('hide');
+    await mulai();
+  } catch (e) { $('err').textContent = 'Gagal terhubung. Cek internet dan kunci di file.'; }
+}
+
+async function mulai() {
+  siswa = await rpc('guru_siswa');
+  cfg = await rpc('guru_pengaturan');
+  $('judul').textContent = 'Presensi Sholat Dzuhur - ' + cfg.nama_sekolah;
+  const kelas = [...new Set(siswa.map(s => s.kelas))].sort();
+  ['kls1', 'kls2', 'kls3'].forEach(id => {
+    $(id).innerHTML = '<option value="">Semua kelas</option>' + kelas.map(k => `<option>${k}</option>`).join('');
+  });
+  $('tgl').value = wibHariIni();
+  $('bln').value = wibHariIni().slice(0, 7);
+  gambarQr();
+  $('info').textContent = 'Jam presensi: ' + cfg.jam_mulai.slice(0, 5) + ' - ' + cfg.jam_selesai.slice(0, 5) + ' WIB. Radius: ' + cfg.radius_meter + ' m. ' + (cfg.masjid_lat ? 'GPS aktif.' : 'GPS belum diatur.');
+  muatHari(); tampilSiswa();
+}
+
+function tab(n) {
+  for (let i = 1; i <= 4; i++) { $('p' + i).classList.toggle('hide', i !== n); $('t' + i).classList.toggle('on', i === n); }
+  if (n === 2) muatBulan();
+}
+
+const filter = id => siswa.filter(s => !$(id).value || s.kelas === $(id).value);
+
+// ---- Hari ini ----
+let dataHari = [];
+async function muatHari() {
+  const t = $('tgl').value; if (!t) return;
+  const p = await rpc('guru_presensi', {p_dari: t, p_sampai: t});
+  const jam = Object.fromEntries(p.map(x => [x.nis, x.jam]));
+  dataHari = filter('kls1').map(s => ({Kelas: s.kelas, 'No Absen': s.no_absen, NIS: s.nis, Nama: s.nama, Status: jam[s.nis] ? 'Hadir' : 'Belum hadir', Jam: jam[s.nis] || ''}));
+  const h = dataHari.filter(d => d.Status === 'Hadir').length;
+  $('nH').textContent = h; $('nB').textContent = dataHari.length - h;
+  $('tb1').innerHTML = '<tr><th>Kelas</th><th>No</th><th>NIS</th><th>Nama</th><th>Status</th><th>Jam</th></tr>' +
+    dataHari.map(d => `<tr><td>${d.Kelas}</td><td>${d['No Absen'] ?? ''}</td><td>${d.NIS}</td><td>${esc(d.Nama)}</td><td class="${d.Status === 'Hadir' ? 'ok' : 'no'}">${d.Status}</td><td>${d.Jam}</td></tr>`).join('');
+}
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+function unduhHari() { simpanXlsx(dataHari, 'Presensi ' + $('tgl').value); }
+
+// ---- Rekap bulanan ----
+let dataBulan = [];
+async function muatBulan() {
+  const b = $('bln').value; if (!b) return;
+  const [y, m] = b.split('-').map(Number);
+  const hari = new Date(y, m, 0).getDate();
+  const p = await rpc('guru_presensi', {p_dari: b + '-01', p_sampai: b + '-' + String(hari).padStart(2, '0')});
+  const map = {};
+  p.forEach(x => { (map[x.nis] = map[x.nis] || new Set()).add(+x.tanggal.slice(8)); });
+  dataBulan = filter('kls2').map(s => {
+    const r = {Kelas: s.kelas, 'No Absen': s.no_absen, NIS: s.nis, Nama: s.nama};
+    for (let d = 1; d <= hari; d++) r[d] = map[s.nis]?.has(d) ? '✓' : '';
+    r['Total Hadir'] = map[s.nis]?.size || 0;
+    return r;
+  });
+  const cols = Object.keys(dataBulan[0] || {});
+  $('tb2').innerHTML = '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr>' +
+    dataBulan.map(r => '<tr>' + cols.map(c => `<td class="${r[c] === '✓' ? 'ok' : ''}">${esc(r[c] ?? '')}</td>`).join('') + '</tr>').join('');
+}
+function unduhBulan() { simpanXlsx(dataBulan, 'Rekap ' + $('bln').value); }
+
+function simpanXlsx(rows, nama) {
+  if (!rows.length) return alert('Tidak ada data.');
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Rekap');
+  XLSX.writeFile(wb, nama + '.xlsx');
+}
+
+// ---- QR ----
+function gambarQr() {
+  $('qr').innerHTML = '';
+  new QRCode($('qr'), {text: cfg.kode_qr, width: 260, height: 260});
+  $('qrtgl').textContent = cfg.qr_dibuat ? 'QR ini dibuat: ' + new Date(cfg.qr_dibuat).toLocaleString('id-ID', {timeZone: 'Asia/Jakarta'}) + ' WIB' : '';
+}
+async function gantiQr() {
+  if (!confirm('Ganti QR? QR yang sudah ditempel di masjid LANGSUNG tidak berlaku. Anda harus mencetak dan menempel QR baru.')) return;
+  cfg.kode_qr = await rpc('guru_ganti_qr');
+  cfg.qr_dibuat = new Date().toISOString();
+  gambarQr();
+  alert('QR baru sudah dibuat. Silakan cetak (Ctrl+P) dan tempel di masjid.');
+}
+
+// ---- Data siswa ----
+function tampilSiswa() {
+  $('tb3').innerHTML = '<tr><th>Kelas</th><th>No</th><th>NIS</th><th>Nama</th><th>HP terkunci</th><th></th></tr>' +
+    filter('kls3').map(s => `<tr><td>${s.kelas}</td><td>${s.no_absen ?? ''}</td><td>${s.nis}</td><td>${esc(s.nama)}</td><td>${s.hp_terkunci ? 'Ya' : '-'}</td><td>${s.hp_terkunci ? `<button class="b s" onclick="resetHp('${s.nis}')">Reset HP</button>` : ''}</td></tr>`).join('');
+}
+async function resetHp(nis) {
+  if (!confirm('Reset HP untuk NIS ' + nis + '? Siswa bisa login di HP baru.')) return;
+  await rpc('guru_reset_hp', {p_nis: nis});
+  siswa = await rpc('guru_siswa'); tampilSiswa();
+}
+</script>
+</body>
+</html>
