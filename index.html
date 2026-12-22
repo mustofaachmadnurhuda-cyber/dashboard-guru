@@ -57,7 +57,7 @@ th{background:#eef4f0;position:sticky;top:0}
 
 <div id="dlgKeluar"><div class="box">
   <h2>Keluar</h2><p style="margin:0;color:#51655b">Yakin mau keluar?</p>
-  <div class="row"><button class="b red" onclick="location.reload()">Ya</button><button class="b" onclick="$('dlgKeluar').style.display='none'">Tidak</button></div>
+  <div class="row"><button class="b red" onclick="keluarGuru()">Ya</button><button class="b" onclick="$('dlgKeluar').style.display='none'">Tidak</button></div>
 </div></div>
 
 <div id="app" class="hide">
@@ -140,12 +140,14 @@ const $ = id => document.getElementById(id);
 const IKON_BUKA = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 12C5 7.9 8.2 5.8 12 5.8s7 2.1 9.4 6.2c-2.4 4.1-5.6 6.2-9.4 6.2S5 16.1 2.6 12z"/><circle cx="12" cy="12" r="2.5"/></svg>', IKON_TUTUP = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#51655b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 9c1.5 4.5 4.5 6.5 7.8 6.5s6.3-2 7.8-6.5"/><path d="M6.3 13.6 4.7 15.4M17.7 13.6l1.6 1.8M9.4 15.4 9 18M14.6 15.4 15 18"/></svg>';
 const wibHariIni = () => new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Jakarta'});
 
+function simpanSesi() { try { sessionStorage.setItem('sesiGuru', JSON.stringify({jwt, rt})); } catch (e) {} }
+function keluarGuru() { sessionStorage.removeItem('sesiGuru'); location.reload(); }
 async function segarkan() {
   try {
     const r = await fetch(SUPA_URL + '/auth/v1/token?grant_type=refresh_token', {method: 'POST', headers: {'Content-Type': 'application/json', apikey: SUPA_KEY}, body: JSON.stringify({refresh_token: rt})});
     const x = await r.json();
     if (!x.access_token) return false;
-    jwt = x.access_token; rt = x.refresh_token || rt; return true;
+    jwt = x.access_token; rt = x.refresh_token || rt; simpanSesi(); return true;
   } catch (e) { return false; }
 }
 async function rpc(nama, body, ulang) {
@@ -155,8 +157,9 @@ async function rpc(nama, body, ulang) {
     body: JSON.stringify(body || {})
   });
   if (r.status === 401 && !ulang && rt && await segarkan()) return rpc(nama, body, true);
-  if (!r.ok) { if (r.status === 401) { alert('Sesi habis, login ulang.'); location.reload(); } throw new Error(await r.text()); }
-  return r.json();
+  if (!r.ok) { if (r.status === 401) { sessionStorage.removeItem('sesiGuru'); alert('Sesi habis, login ulang.'); location.reload(); } throw new Error(await r.text()); }
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
 }
 
 function lihatPw() { const i = $('pw'), t = i.type === 'password'; i.type = t ? 'text' : 'password'; $('mataGuru').innerHTML = t ? IKON_BUKA : IKON_TUTUP; }
@@ -170,7 +173,7 @@ async function masuk() {
     });
     const d = await r.json();
     if (!d.access_token) { $('err').textContent = 'Email atau password salah.'; return; }
-    jwt = d.access_token; rt = d.refresh_token || '';
+    jwt = d.access_token; rt = d.refresh_token || ''; simpanSesi();
     $('login').classList.add('hide'); $('app').classList.remove('hide');
     await mulai();
   } catch (e) { $('err').textContent = 'Gagal terhubung. Cek internet dan kunci di file.'; }
@@ -315,7 +318,11 @@ async function buatUjian() {
     $('u_j').value = ''; $('u_l').value = ''; await muatUjian();
   } catch (e) { alert('Gagal membuat ujian. Pastikan link berakhiran viewform dan waktu tutup setelah waktu buka.'); }
 }
-async function tutupUjian(id) { if (!confirm('Tutup ujian ini sekarang?')) return; await rpc('guru_ujian_tutup', {p_id: id}); muatUjian(); }
+async function tutupUjian(id) {
+  if (!confirm('Tutup ujian ini sekarang?')) return;
+  try { await rpc('guru_ujian_tutup', {p_id: id}); } catch (e) { return alert('Gagal menutup ujian. Coba lagi.'); }
+  muatUjian();
+}
 async function lihatUjian(id) {
   const u = cUj.find(x => x.id === id), p = await rpc('guru_ujian_peserta', {p_id: id}), m = Object.fromEntries(p.map(x => [x.nis, x]));
   dataU = siswa.filter(s => !u.kelas.length || u.kelas.includes(s.kelas)).map(s => { const r = m[s.nis];
@@ -337,6 +344,15 @@ async function resetHp(nis) {
   await rpc('guru_reset_hp', {p_nis: nis});
   siswa = await rpc('guru_siswa'); tampilSiswa();
 }
+
+// Pulihkan sesi setelah halaman dimuat ulang
+(async function pulihkan() {
+  let t = null; try { t = JSON.parse(sessionStorage.getItem('sesiGuru') || 'null'); } catch (e) {}
+  if (!t || !t.jwt) return;
+  jwt = t.jwt; rt = t.rt || '';
+  $('login').classList.add('hide'); $('app').classList.remove('hide');
+  try { await mulai(); } catch (e) { sessionStorage.removeItem('sesiGuru'); location.reload(); }
+})();
 </script>
 </body>
 </html>
