@@ -13,8 +13,8 @@ body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:#f3f6f4;color:#1b
 header{background:#14683f;color:#fff;padding:14px 24px;display:flex;justify-content:space-between;align-items:center}
 header h1{font-size:18px;margin:0}
 nav{display:flex;gap:6px;padding:12px 24px 0}
-nav button{border:0;background:#dfe9e3;padding:10px 18px;border-radius:8px 8px 0 0;cursor:pointer;font-size:14px}
-nav button.on{background:#fff;font-weight:600;color:#14683f}
+nav button{border:0;background:#C9DAD0;padding:10px 18px;border-radius:8px 8px 0 0;cursor:pointer;font-size:14px}
+nav button.on{background:#14683f;font-weight:600;color:#fff}
 main{background:#fff;margin:0 24px 24px;padding:20px;border-radius:0 8px 8px 8px;min-height:400px}
 .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 select,input,button.b{padding:8px 12px;border:1px solid #b9c7bf;border-radius:6px;font-size:14px}
@@ -67,6 +67,8 @@ th{background:#eef4f0;position:sticky;top:0}
     <button id="t2" onclick="tab(2)">Rekap Bulanan</button>
     <button id="t3" onclick="tab(3)">Data Siswa</button>
     <button id="t4" onclick="tab(4)">QR Masjid</button>
+    <button id="t5" onclick="tab(5)">Jurnal Ramadan</button>
+    <button id="t6" onclick="tab(6)">Safe Exam</button>
   </nav>
   <main>
     <section id="p1">
@@ -92,6 +94,30 @@ th{background:#eef4f0;position:sticky;top:0}
     <section id="p3" class="hide">
       <div class="bar"><select id="kls3" onchange="tampilSiswa()"></select></div>
       <div class="wrap"><table id="tb3"></table></div>
+    </section>
+    <section id="p5" class="hide">
+      <div class="bar">
+        <input type="month" id="bln5" onchange="muatJurnal()">
+        <select id="kls5" onchange="renderJurnal()"></select>
+        <button class="b" onclick="muatJurnal()">Muat ulang</button>
+        <button class="b" onclick="unduhJurnal()">Download Excel</button>
+      </div>
+      <p style="font-size:12px;color:#555;margin:0 0 8px">Jurnal dicatat sendiri oleh siswa (bersifat formatif). Menu jurnal diaktifkan lewat pengaturan di Supabase.</p>
+      <div class="wrap"><table id="tb5"></table></div>
+    </section>
+    <section id="p6" class="hide">
+      <div class="bar"><input id="u_j" placeholder="Judul ujian" style="min-width:200px"><input id="u_l" placeholder="Link Google Form (berakhiran viewform)" style="min-width:300px"></div>
+      <div class="bar">
+        <select id="uk" multiple size="4" title="Tidak dipilih = semua kelas"></select>
+        <label style="font-size:13px">Buka <input type="datetime-local" id="u_b"></label>
+        <label style="font-size:13px">Tutup <input type="datetime-local" id="u_t"></label>
+        <button class="b" onclick="buatUjian()">Buat ujian</button>
+      </div>
+      <p style="font-size:12px;color:#555;margin:0 0 8px">Kelas tidak dipilih = semua kelas. Form tidak boleh mewajibkan login Google; minta NIS di dalam form. Siswa iPhone memakai SEB.</p>
+      <div class="wrap" style="max-height:30vh"><table id="tb6"></table></div>
+      <h3 id="u_jd" style="margin:14px 0 6px"></h3>
+      <div class="bar"><button class="b" id="u_dl" style="display:none" onclick="unduhUjian()">Download Excel</button></div>
+      <div class="wrap"><table id="tb6b"></table></div>
     </section>
     <section id="p4" class="hide">
       <p>Cetak QR ini lalu tempel di masjid (bisa diprint dari browser: Ctrl+P).</p>
@@ -155,19 +181,22 @@ async function mulai() {
   cfg = await rpc('guru_pengaturan');
   $('judul').textContent = 'Presensi Sholat Dzuhur - ' + cfg.nama_sekolah;
   const kelas = [...new Set(siswa.map(s => s.kelas))].sort();
-  ['kls1', 'kls2', 'kls3'].forEach(id => {
+  $('uk').innerHTML = kelas.map(k => `<option>${k}</option>`).join('');
+  ['kls1', 'kls2', 'kls3', 'kls5'].forEach(id => {
     $(id).innerHTML = '<option value="">Semua kelas</option>' + kelas.map(k => `<option>${k}</option>`).join('');
   });
   $('tgl').value = wibHariIni();
-  $('bln').value = wibHariIni().slice(0, 7);
+  $('bln').value = wibHariIni().slice(0, 7); $('bln5').value = $('bln').value;
   gambarQr();
   $('info').textContent = 'Jam presensi: ' + cfg.jam_mulai.slice(0, 5) + ' - ' + cfg.jam_selesai.slice(0, 5) + ' WIB. Radius: ' + cfg.radius_meter + ' m. ' + (cfg.masjid_lat ? 'GPS aktif.' : 'GPS belum diatur.');
   muatHari(); tampilSiswa();
 }
 
 function tab(n) {
-  for (let i = 1; i <= 4; i++) { $('p' + i).classList.toggle('hide', i !== n); $('t' + i).classList.toggle('on', i === n); }
+  for (let i = 1; i <= 6; i++) { $('p' + i).classList.toggle('hide', i !== n); $('t' + i).classList.toggle('on', i === n); }
   if (n === 2) renderBulan();
+  if (n === 5) renderJurnal();
+  if (n === 6) muatUjian();
 }
 
 const filter = id => siswa.filter(s => !$(id).value || s.kelas === $(id).value);
@@ -250,6 +279,53 @@ async function gantiQr() {
   gambarQr();
   alert('QR baru sudah dibuat. Silakan cetak (Ctrl+P) dan tempel di masjid.');
 }
+
+// ---- Jurnal Ramadan ----
+let cJ = null, dataJ = [];
+async function muatJurnal() {
+  const b = $('bln5').value; if (!b) return;
+  const [y, m] = b.split('-').map(Number), hari = new Date(y, m, 0).getDate();
+  const p = await rpc('guru_jurnal', {p_dari: b + '-01', p_sampai: b + '-' + String(hari).padStart(2, '0')});
+  cJ = {b, map: Object.fromEntries(p.map(x => [x.nis, x]))};
+  renderJurnal();
+}
+function renderJurnal() {
+  if (!cJ || cJ.b !== $('bln5').value) return muatJurnal();
+  dataJ = filter('kls5').map(s => { const r = cJ.map[s.nis] || {};
+    return {Kelas: s.kelas, 'No Absen': s.no_absen, NIS: s.nis, Nama: s.nama, 'Hari terisi': r.hari_terisi || 0, 'Hari puasa': r.hari_puasa || 0,
+      'Sholat wajib': r.total_sholat || 0, 'Berjamaah': r.total_jamaah || 0, 'Tarawih': r.tarawih || 0, 'Tadarus (hal)': r.halaman || 0, 'Sedekah': r.sedekah || 0}; });
+  const cols = Object.keys(dataJ[0] || {});
+  $('tb5').innerHTML = '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr>' + dataJ.map(r => '<tr>' + cols.map(c => `<td>${esc(r[c] ?? '')}</td>`).join('') + '</tr>').join('');
+}
+function unduhJurnal() { simpanXlsx(dataJ, 'Jurnal Ramadan ' + $('bln5').value); }
+
+// ---- Safe Exam ----
+let cUj = [], dataU = [];
+const fw = t => t ? new Date(t).toLocaleString('id-ID', {timeZone: 'Asia/Jakarta', dateStyle: 'short', timeStyle: 'short'}) : '';
+async function muatUjian() {
+  cUj = await rpc('guru_ujian_daftar');
+  $('tb6').innerHTML = '<tr><th>Judul</th><th>Kelas</th><th>Buka</th><th>Tutup</th><th>Kode</th><th>Kode selesai</th><th>Masuk/Selesai</th><th></th></tr>' +
+    cUj.map(u => `<tr><td>${esc(u.judul)}</td><td>${u.kelas.length ? esc(u.kelas.join(', ')) : 'Semua'}</td><td>${fw(u.buka)}</td><td>${fw(u.tutup)}</td><td><b>${u.kode}</b></td><td><b>${u.kode_selesai}</b></td><td>${u.peserta}/${u.selesai}${u.aktif ? '' : ' (ditutup)'}</td><td><button class="b" onclick="lihatUjian(${u.id})">Lihat</button> ${u.aktif ? `<button class="b red" onclick="tutupUjian(${u.id})">Tutup</button>` : ''}</td></tr>`).join('');
+}
+async function buatUjian() {
+  const k = [...$('uk').selectedOptions].map(o => o.value), b = $('u_b').value, t = $('u_t').value;
+  if (!$('u_j').value.trim() || !$('u_l').value.trim() || !b || !t) return alert('Lengkapi judul, link, waktu buka, dan waktu tutup.');
+  try {
+    await rpc('guru_ujian_buat', {p_judul: $('u_j').value, p_link: $('u_l').value, p_kelas: k, p_buka: new Date(b).toISOString(), p_tutup: new Date(t).toISOString()});
+    $('u_j').value = ''; $('u_l').value = ''; await muatUjian();
+  } catch (e) { alert('Gagal membuat ujian. Pastikan link berakhiran viewform dan waktu tutup setelah waktu buka.'); }
+}
+async function tutupUjian(id) { if (!confirm('Tutup ujian ini sekarang?')) return; await rpc('guru_ujian_tutup', {p_id: id}); muatUjian(); }
+async function lihatUjian(id) {
+  const u = cUj.find(x => x.id === id), p = await rpc('guru_ujian_peserta', {p_id: id}), m = Object.fromEntries(p.map(x => [x.nis, x]));
+  dataU = siswa.filter(s => !u.kelas.length || u.kelas.includes(s.kelas)).map(s => { const r = m[s.nis];
+    return {Kelas: s.kelas, 'No Absen': s.no_absen, NIS: s.nis, Nama: s.nama, Status: !r ? 'Belum masuk' : r.selesai ? 'Selesai' : 'Mengerjakan',
+      Mulai: r ? fw(r.mulai) : '', Selesai: r ? fw(r.selesai) : '', 'Keluar aplikasi (kali)': r ? r.keluar : '', 'Lama keluar (detik)': r ? r.keluar_detik : ''}; });
+  $('u_jd').textContent = u.judul; $('u_dl').style.display = 'inline-block';
+  const cols = Object.keys(dataU[0] || {});
+  $('tb6b').innerHTML = '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr>' + dataU.map(r => '<tr>' + cols.map(c => `<td class="${r[c] === 'Belum masuk' ? 'no' : ''}">${esc(r[c] ?? '')}</td>`).join('') + '</tr>').join('');
+}
+function unduhUjian() { simpanXlsx(dataU, 'Ujian ' + $('u_jd').textContent); }
 
 // ---- Data siswa ----
 function tampilSiswa() {
