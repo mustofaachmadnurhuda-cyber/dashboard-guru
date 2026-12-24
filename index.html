@@ -317,7 +317,7 @@ const fw = t => t ? new Date(t).toLocaleString('id-ID', {timeZone: 'Asia/Jakarta
 async function muatUjian() {
   cUj = await rpc('guru_ujian_daftar');
   $('tb6').innerHTML = '<tr><th>Judul</th><th>Kelas</th><th>Buka</th><th>Tutup</th><th>Kode</th><th>Kode selesai</th><th>Kode lanjut</th><th>Masuk/Selesai</th><th></th></tr>' +
-    cUj.map(u => `<tr><td>${esc(u.judul)}</td><td>${u.kelas.length ? esc(u.kelas.join(', ')) : 'Semua'}</td><td>${fw(u.buka)}</td><td>${fw(u.tutup)}</td><td><b>${u.kode}</b></td><td><b>${u.kode_selesai}</b></td><td><b>${u.kode_lanjut || '-'}</b></td><td>${u.peserta}/${u.selesai}${u.aktif ? '' : ' (ditutup)'}</td><td><button class="b" onclick="lihatUjian(${u.id})">Lihat</button> ${u.aktif ? `<button class="b red" onclick="tutupUjian(${u.id})">Tutup</button>` : ''}</td></tr>`).join('');
+    cUj.map(u => `<tr><td>${esc(u.judul)}</td><td>${u.kelas.length ? esc(u.kelas.join(', ')) : 'Semua'}</td><td>${fw(u.buka)}</td><td>${fw(u.tutup)}</td><td><b>${u.kode}</b></td><td><b>${u.kode_selesai}</b></td><td><b>${u.kode_lanjut || '-'}</b></td><td>${u.peserta}/${u.selesai}${u.aktif ? '' : ' (ditutup)'}</td><td><button class="b" onclick="lihatUjian(${u.id})">Lihat</button> ${u.aktif ? `<button class="b red" onclick="tutupUjian(${u.id})">Tutup</button>` : ''} ${!u.aktif || new Date(u.tutup) < new Date() ? `<button class="b red" onclick="hapusUjian(${u.id})">Hapus</button>` : ''}</td></tr>`).join('');
 }
 async function buatUjian() {
   const k = [...$('uk').selectedOptions].map(o => o.value), b = $('u_b').value, t = $('u_t').value;
@@ -330,6 +330,13 @@ async function buatUjian() {
 async function tutupUjian(id) {
   if (!confirm('Tutup ujian ini sekarang?')) return;
   try { await rpc('guru_ujian_tutup', {p_id: id}); } catch (e) { return alert('Gagal menutup ujian. Coba lagi.'); }
+  muatUjian();
+}
+async function hapusUjian(id) {
+  const u = cUj.find(x => x.id === id);
+  if (!confirm('Hapus ujian "' + u.judul + '"?\n\nCatatan peserta ujian ini ikut terhapus dan tidak bisa dikembalikan. Unduh Excel lebih dulu lewat tombol Lihat bila masih dibutuhkan.')) return;
+  try { await rpc('guru_ujian_hapus', {p_id: id}); } catch (e) { return alert('Gagal menghapus. Pastikan ujian sudah ditutup.'); }
+  if ($('u_jd').textContent === u.judul) { $('u_jd').textContent = ''; $('tb6b').innerHTML = ''; $('u_dl').style.display = 'none'; dataU = []; }
   muatUjian();
 }
 async function lihatUjian(id) {
